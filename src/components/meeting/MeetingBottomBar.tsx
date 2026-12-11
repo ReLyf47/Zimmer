@@ -97,8 +97,8 @@ export const MeetingBottomBar: React.FC = () => {
   const waitingCount = participants.filter((p) => p.inWaitingRoom).length;
 
   const micIcon = me.muted
-    ? '/zoom-assets/toolbar/new_toolbar_mute_voip.svg'
-    : '/zoom-assets/toolbar/new_toolbar_unmute_voip.svg';
+    ? '/zoom-assets/toolbar/new_toolbar_unmute_voip.svg'
+    : '/zoom-assets/toolbar/new_toolbar_mute_voip.svg';
 
   const videoIcon = me.cameraOn
     ? '/zoom-assets/toolbar/new_toolbar_stop_video.svg'
