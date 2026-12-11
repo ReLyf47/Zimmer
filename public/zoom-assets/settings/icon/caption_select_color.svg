@@ -1,0 +1,17 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="4.5" y="4.5" width="39" height="39" rx="9.5" fill="white"/>
+<rect x="4.5" y="4.5" width="39" height="39" rx="9.5" stroke="#E3E3E5"/>
+<rect x="1" y="1" width="46" height="46" rx="13" stroke="#599EF2" stroke-width="2"/>
+<zoom style="white" value="|:#FFFFFFFF|#FFE3E3E5|-" />
+<zoom style="blue" value="|:#FF7AB1F4|#FFE3E3E5|-" />
+<zoom style="orange" value="|:#FFFF8422|#FFE3E3E5|-" />
+<zoom style="green" value="|:#FF14BCA0|#FFE3E3E5|-" />
+<zoom style="purple" value="|:#FFA477FF|#FFE3E3E5|-" />
+<zoom style="yellow" value="|:#FFFFDE95|#FFE3E3E5|-" />
+<zoom style="white_selected" value="|:#FFFFFFFF|#FFE3E3E5" />
+<zoom style="blue_selected" value="|:#FF7AB1F4|#FFE3E3E5" />
+<zoom style="orange_selected" value="|:#FFFF8422|#FFE3E3E5" />
+<zoom style="green_selected" value="|:#FF14BCA0|#FFE3E3E5" />
+<zoom style="purple_selected" value="|:#FFA477FF|#FFE3E3E5" />
+<zoom style="yellow_selected" value="|:#FFFFDE95|#FFE3E3E5" />
+</svg>

@@ -1,0 +1,146 @@
+/* Zoom Workplace 6.5.11 Prism Design System Tokens
+ * Grounded in /prism/ColorLight.qml, /prism/ColorDark.qml,
+ * /prism/TextStyle.qml, /prism/SpaceStyle.qml, /qml/MeetingThemeGradient.qml
+ */
+
+:root {
+  color-scheme: light dark;
+  accent-color: #0e72ed;
+
+  --zm-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Text", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+  --zm-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Light Palette (ColorLight.qml) */
+  --zm-bg-default: #ffffff;
+  --zm-bg-neutral: #fcfdfd;
+  --zm-fill-default: #ffffff;
+  --zm-fill-neutral: #6e7680;
+  --zm-fill-primary: #0e72ed;
+  --zm-fill-primary-hover: #0c60c8;
+  --zm-fill-primary-press: #084085;
+  --zm-fill-subtle-neutral: #f1f4f6;
+  --zm-fill-subtler-neutral: #f7f9fa;
+  --zm-fill-subtler-primary: #f2f8ff;
+  --zm-fill-subtler-error: #fff2f5;
+  --zm-fill-subtler-success: #f2fff6;
+  --zm-fill-error: #e8173d;
+  --zm-fill-success: #268543;
+  --zm-fill-complementary: #ff5f0f;
+  --zm-fill-warning: #b36200;
+  --zm-fill-supplementary1: #9053c2;
+  --zm-fill-supplementary2: #007c7c;
+  --zm-fill-supplementary3: #2974a8;
+
+  --zm-border-subtle-neutral: #dfe3e8;
+  --zm-border-neutral: #98a0a9;
+  --zm-input-border: #c1c6ce;
+  --zm-border-primary: #4793f1;
+
+  --zm-text-stronger: #323539;
+  --zm-text-strong: #555b62;
+  --zm-text-neutral: #6e7680;
+  --zm-text-primary: #0e72ed;
+  --zm-text-error: #e8173d;
+  --zm-text-success: #268543;
+  --zm-inverse-default: #ffffff;
+
+  --zm-window-tabbar-bg: #ebeff4;
+  --zm-window-tabbar-hover: rgba(0, 0, 0, 0.06);
+  --zm-surface-card: #ffffff;
+  --zm-surface-elevated: #ffffff;
+  --zm-shadow-menu: 0 8px 28px rgba(19, 22, 25, 0.16), 0 1px 4px rgba(19, 22, 25, 0.08);
+  --zm-shadow-dialog: 0 20px 56px rgba(0, 0, 0, 0.28);
+
+  --zm-scrollbar-track: transparent;
+  --zm-scrollbar-thumb: rgba(110, 118, 128, 0.38);
+  scrollbar-color: var(--zm-scrollbar-thumb) var(--zm-scrollbar-track);
+
+  /* Active Meeting Theme Variables (overridden dynamically by data-meeting-theme) */
+  --zm-meeting-stop1: #143584;
+  --zm-meeting-stop3: #061340;
+  --zm-meeting-tab-bg: #143584;
+  --zm-meeting-bottom-stop0: #122f78;
+  --zm-meeting-bottom-stop1: #061340;
+}
+
+:root[data-color-mode="light"] {
+  color-scheme: light;
+}
+
+:root[data-color-mode="dark"] {
+  color-scheme: dark;
+}
+
+/* Dark Palette (ColorDark.qml) */
+:root[data-color-mode="dark"],
+:root[data-resolved-dark="true"] {
+  --zm-bg-default: #131619;
+  --zm-bg-neutral: #1d1e20;
+  --zm-fill-default: #27282b;
+  --zm-fill-neutral: #98a0a9;
+  --zm-fill-primary: #4793f1;
+  --zm-fill-primary-hover: #2f80ed;
+  --zm-fill-primary-press: #0e72ed;
+  --zm-fill-subtle-neutral: #313235;
+  --zm-fill-subtler-neutral: #323539;
+  --zm-fill-subtler-primary: #1f3363;
+  --zm-fill-subtler-error: #621b1e;
+  --zm-fill-subtler-success: #173c1f;
+  --zm-fill-error: #ed4d6a;
+  --zm-fill-success: #4b9d64;
+
+  --zm-border-subtle-neutral: #3b3f44;
+  --zm-border-neutral: #6e7680;
+  --zm-input-border: #555b62;
+  --zm-border-primary: #0e72ed;
+
+  --zm-text-stronger: #f7f9fa;
+  --zm-text-strong: #dfe3e8;
+  --zm-text-neutral: #98a0a9;
+  --zm-text-primary: #4793f1;
+  --zm-text-error: #ed4d6a;
+  --zm-text-success: #4b9d64;
+  --zm-inverse-default: #131619;
+
+  --zm-window-tabbar-bg: #1a1c1f;
+  --zm-window-tabbar-hover: rgba(255, 255, 255, 0.08);
+  --zm-surface-card: #222428;
+  --zm-surface-elevated: #27282b;
+  --zm-shadow-menu: 0 10px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --zm-shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.65);
+
+  --zm-scrollbar-thumb: rgba(152, 160, 169, 0.35);
+}
+
+/* Meeting Themes (/qml/MeetingThemeGradient.qml & MeetingBottomBarGradient.qml) */
+[data-meeting-theme="classic"] {
+  --zm-meeting-stop1: #131619;
+  --zm-meeting-stop3: #131619;
+  --zm-meeting-tab-bg: #131619;
+  --zm-meeting-bottom-stop0: #0c0e10;
+  --zm-meeting-bottom-stop1: #000000;
+}
+
+[data-meeting-theme="bloom"] {
+  --zm-meeting-stop1: #143584;
+  --zm-meeting-stop3: #061340;
+  --zm-meeting-tab-bg: #143584;
+  --zm-meeting-bottom-stop0: #122f78;
+  --zm-meeting-bottom-stop1: #061340;
+}
+
+[data-meeting-theme="agave"] {
+  --zm-meeting-stop1: #11565a;
+  --zm-meeting-stop3: #08363c;
+  --zm-meeting-tab-bg: #11565a;
+  --zm-meeting-bottom-stop0: #0f5155;
+  --zm-meeting-bottom-stop1: #08363c;
+}
+
+[data-meeting-theme="rose"] {
+  --zm-meeting-stop1: #84192f;
+  --zm-meeting-stop3: #400810;
+  --zm-meeting-tab-bg: #84192f;
+  --zm-meeting-bottom-stop0: #78162a;
+  --zm-meeting-bottom-stop1: #400810;
+}
