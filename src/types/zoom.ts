@@ -34,6 +34,7 @@ export type VideoSourceType =
   | 'uploaded-video'
   | 'uploaded-image'
   | 'live-webcam'
+  | 'remote-stream'
   | 'procedural';
 
 export type VirtualBgType =
@@ -61,6 +62,9 @@ export interface Participant {
   status?: 'available' | 'away' | 'dnd' | 'in-meeting' | 'offline';
   role: ParticipantRole;
   isMe?: boolean;
+  isRemote?: boolean;
+  peerId?: string;
+  connectionState?: 'connecting' | 'connected' | 'reconnecting' | 'failed';
   cameraOn: boolean;
   videoSource: VideoSourceType;
   videoMediaId?: string;
@@ -300,6 +304,37 @@ export interface ZoomSettings {
   captionsFontSize: 'small' | 'medium' | 'large';
   autoSpeakerSim: boolean;
   autoCaptionsSim: boolean;
+  selectedCameraId: string;
+  selectedMicId: string;
+  selectedSpeakerId: string;
+}
+
+export interface MediaDeviceOption {
+  deviceId: string;
+  label: string;
+  kind: 'videoinput' | 'audioinput' | 'audiooutput';
+  groupId?: string;
+}
+
+export interface LiveRoomSummary {
+  exists?: boolean;
+  roomId: string;
+  meetingId: string;
+  topic: string;
+  hostName: string;
+  peerCount: number;
+  locked: boolean;
+  waitingRoom: boolean;
+}
+
+export interface LiveServerConfig {
+  publicUrl: string | null;
+  lanUrl: string | null;
+  localUrl: string;
+  tunnelStatus: 'starting' | 'ready' | 'disabled' | 'error';
+  tunnelError: string | null;
+  defaultRoomId: string;
+  activeRooms: LiveRoomSummary[];
 }
 
 export interface PhoneCallRecord {

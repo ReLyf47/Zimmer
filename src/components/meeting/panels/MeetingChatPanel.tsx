@@ -189,7 +189,9 @@ export const MeetingChatPanel: React.FC<{ initialSenderId?: string | null }> = (
               value={senderId}
               onChange={(e) => setSenderId(e.target.value)}
             >
-              {activeList.map((p) => (
+              {activeList
+                .filter((p) => !p.isRemote)
+                .map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

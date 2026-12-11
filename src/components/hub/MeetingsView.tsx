@@ -8,6 +8,7 @@ export const MeetingsView: React.FC = () => {
     deleteScheduledMeeting,
     startNewMeeting,
     setActiveModal,
+    buildJoinLink,
     showToast,
   } = useZoom();
 
@@ -25,9 +26,10 @@ export const MeetingsView: React.FC = () => {
   const selected = filtered.find((m) => m.id === selectedId) || filtered[0];
 
   const copyInvite = (topic: string, num: string, pass: string) => {
-    const text = `Join Zoom Meeting: ${topic}\nMeeting ID: ${num}\nPasscode: ${pass}`;
+    const link = buildJoinLink(num);
+    const text = `Join Meeting: ${topic}\nJoin Link: ${link}\nMeeting ID: ${num}\nPasscode: ${pass}`;
     navigator.clipboard?.writeText(text).catch(() => {});
-    showToast('Copied invitation to clipboard');
+    showToast('Copied invitation & join link to clipboard');
   };
 
   return (

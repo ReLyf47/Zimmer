@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Copy,
   Hand,
   Image as ImageIcon,
   Mic,
   MicOff,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   Users,
@@ -66,11 +68,17 @@ export const NewMeetingSetupModal: React.FC = () => {
     updateSecurity,
     toggleMyVideo,
     localCamStream,
+    cameras,
+    microphones,
+    refreshMediaDevices,
+    buildJoinLink,
+    showToast,
   } = useZoom();
 
   const open = activeModal === 'new-meeting-setup';
 
   const [topic, setTopic] = useState('Zoom Workplace Meeting');
+  const [setupMeetingId, setSetupMeetingId] = useState('842 9104 3318');
   const [draftMe, setDraftMe] = useState<Participant>(me);
   const [draftOthers, setDraftOthers] = useState<Participant[]>([]);
 
@@ -82,9 +90,11 @@ export const NewMeetingSetupModal: React.FC = () => {
   useEffect(() => {
     if (!open) return;
     setTopic(meetingInfo.topic || 'Zoom Workplace Meeting');
+    setSetupMeetingId(meetingInfo.meetingId || '842 9104 3318');
     setDraftMe({ ...me });
     setDraftOthers(participants.filter((p) => !p.isMe).map((p) => ({ ...p })));
-  }, [open, me, participants, meetingInfo.topic]);
+    void refreshMediaDevices();
+  }, [open, me, participants, meetingInfo.topic, meetingInfo.meetingId, refreshMediaDevices]);
 
   const resizeCount = (nextCountRaw: number) => {
     const targetCount = Math.max(0, Math.min(200, Math.floor(nextCountRaw || 0)));
@@ -209,12 +219,13 @@ export const NewMeetingSetupModal: React.FC = () => {
     setActiveModal(null);
     startNewMeeting({
       topic: topic.trim() || 'Zoom Workplace Meeting',
+      meetingId: setupMeetingId.trim() || meetingInfo.meetingId || '842 9104 3318',
       withVideo: false,
       preserveSelfState: true,
     });
     if (useLiveCam && !localCamStream) {
       setTimeout(() => {
-        toggleMyVideo();
+        void toggleMyVideo();
       }, 60);
     }
   };
@@ -343,6 +354,74 @@ export const NewMeetingSetupModal: React.FC = () => {
             </div>
           </div>
 
+          {/* Live Join Link & Meeting ID Bar */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontWeight: 600 }}>Meeting ID:</span>
+              <input
+                className="zm-input"
+                style={{ width: 145, height: 28, fontSize: 12 }}
+                value={setupMeetingId}
+                onChange={(e) => setSetupMeetingId(e.target.value)}
+                aria-label="Meeting ID"
+              />
+            </label>
+            <button
+              type="button"
+              className="zm-btn-secondary"
+              style={{ height: 28, padding: '0 8px', fontSize: 11.5 }}
+              onClick={() =>
+                setSetupMeetingId(
+                  `${Math.floor(800 + Math.random() * 199)} ${Math.floor(1000 + Math.random() * 8999)} ${Math.floor(1000 + Math.random() * 8999)}`
+                )
+              }
+              title="Generate random Meeting ID"
+            >
+              <RefreshCw size={12} />
+              <span>New ID</span>
+            </button>
+            <div
+              style={{
+                flex: 1,
+                minWidth: 200,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '0 8px',
+                height: 28,
+                borderRadius: 7,
+                border: '1px solid var(--zm-border-subtle-neutral)',
+                background: 'var(--zm-surface-card)',
+              }}
+            >
+              <span
+                style={{
+                  flex: 1,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  color: 'var(--zm-text-neutral)',
+                  fontSize: 11.5,
+                }}
+                title={buildJoinLink(setupMeetingId)}
+              >
+                {buildJoinLink(setupMeetingId)}
+              </span>
+              <button
+                type="button"
+                className="zm-btn-primary"
+                style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                onClick={() => {
+                  navigator.clipboard?.writeText(buildJoinLink(setupMeetingId)).catch(() => {});
+                  showToast('Joinable link copied');
+                }}
+              >
+                <Copy size={11} />
+                <span>Copy Link</span>
+              </button>
+            </div>
+          </div>
+
           {/* Host Row */}
           <div
             style={{
@@ -367,11 +446,53 @@ export const NewMeetingSetupModal: React.FC = () => {
             </span>
             <input
               className="zm-input"
-              style={{ width: 170, height: 28, fontSize: 12.5 }}
+              style={{ width: 145, height: 28, fontSize: 12.5 }}
               value={draftMe.name}
               onChange={(e) => setDraftMe((m) => ({ ...m, name: e.target.value }))}
               aria-label="Your display name"
             />
+            <select
+              className="zm-input"
+              style={{ width: 155, height: 28, fontSize: 11.5 }}
+              aria-label="Host camera device"
+              value={
+                settings.selectedCameraId === 'virtual-studio' ||
+                (draftMe.cameraOn && draftMe.videoSource !== 'live-webcam')
+                  ? 'virtual-studio'
+                  : settings.selectedCameraId || cameras[0]?.deviceId || ''
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                updateSettings({ selectedCameraId: val });
+                setDraftMe((m) => ({
+                  ...m,
+                  cameraOn: true,
+                  videoSource: val === 'virtual-studio' ? 'procedural' : 'live-webcam',
+                }));
+              }}
+            >
+              {cameras.length === 0 && <option value="">Default Camera</option>}
+              {cameras.map((c, idx) => (
+                <option key={c.deviceId || `cam-${idx}`} value={c.deviceId}>
+                  Cam: {c.label}
+                </option>
+              ))}
+              <option value="virtual-studio">Cam: Virtual Studio</option>
+            </select>
+            <select
+              className="zm-input"
+              style={{ width: 150, height: 28, fontSize: 11.5 }}
+              aria-label="Host microphone device"
+              value={settings.selectedMicId || microphones[0]?.deviceId || ''}
+              onChange={(e) => updateSettings({ selectedMicId: e.target.value })}
+            >
+              {microphones.length === 0 && <option value="">Default Mic</option>}
+              {microphones.map((m, idx) => (
+                <option key={m.deviceId || `mic-${idx}`} value={m.deviceId}>
+                  Mic: {m.label}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               className={draftMe.cameraOn ? 'zm-btn-primary' : 'zm-btn-secondary'}
@@ -381,7 +502,11 @@ export const NewMeetingSetupModal: React.FC = () => {
                   ...m,
                   cameraOn: !m.cameraOn,
                   videoSource:
-                    !m.cameraOn && m.videoSource === 'none' ? 'procedural' : m.videoSource,
+                    !m.cameraOn && m.videoSource === 'none'
+                      ? settings.selectedCameraId === 'virtual-studio'
+                        ? 'procedural'
+                        : 'live-webcam'
+                      : m.videoSource,
                 }))
               }
             >

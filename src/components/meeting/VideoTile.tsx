@@ -33,9 +33,11 @@ export const VideoTile: React.FC<VideoTileProps> = ({
   onSendChatAs,
 }) => {
   const {
-    me,
     localCamStream,
+    remoteStreams,
+    remoteSpeakingMap,
     realMicLevel,
+    sessionRole,
     settings,
     security,
     toggleParticipantCamera,
@@ -48,6 +50,13 @@ export const VideoTile: React.FC<VideoTileProps> = ({
     triggerReaction,
     openStudioForParticipant,
   } = useZoom();
+
+  const remoteStream = participant.isRemote ? remoteStreams[participant.id] : undefined;
+  const hasLiveRemoteVideo = Boolean(
+    participant.isRemote &&
+      participant.cameraOn &&
+      remoteStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled)
+  );
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -68,16 +77,24 @@ export const VideoTile: React.FC<VideoTileProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // Attach live-webcam MediaStream for me
+  // Attach live-webcam or remote WebRTC MediaStream
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return;
     if (participant.cameraOn && participant.videoSource === 'live-webcam' && localCamStream) {
       vid.srcObject = localCamStream;
+    } else if (participant.cameraOn && participant.videoSource === 'remote-stream' && remoteStream) {
+      const videoTracks = remoteStream.getVideoTracks();
+      if (videoTracks.length > 0) {
+        vid.srcObject = new MediaStream(videoTracks);
+        vid.play().catch(() => {});
+      } else if (vid.srcObject) {
+        vid.srcObject = null;
+      }
     } else if (vid.srcObject) {
       vid.srcObject = null;
     }
-  }, [participant.cameraOn, participant.videoSource, localCamStream]);
+  }, [participant.cameraOn, participant.videoSource, localCamStream, remoteStream, hasLiveRemoteVideo]);
 
   // Register procedural cam canvas when On-Cam & procedural
   useEffect(() => {
@@ -103,7 +120,11 @@ export const VideoTile: React.FC<VideoTileProps> = ({
 
   const isTalking =
     !participant.muted &&
-    (participant.isMe ? realMicLevel > 0.04 || participant.speaking : participant.speaking);
+    (participant.isMe
+      ? realMicLevel > 0.04 || participant.speaking
+      : participant.isRemote
+        ? Boolean(remoteSpeakingMap[participant.id])
+        : participant.speaking);
 
   // VideoItem.qml exact responsive tiers
   const avatarSize = compact
@@ -127,112 +148,159 @@ export const VideoTile: React.FC<VideoTileProps> = ({
 
   const openMenuAt = (x: number, y: number) => setMenuPos({ x, y });
 
-  const buildMenuItems = (): ContextMenuItem[] => [
-    {
-      id: 'cam',
-      label: participant.cameraOn ? 'Stop Video' : 'Start Video',
-      icon: participant.cameraOn ? <VideoOff size={14} /> : <Video size={14} />,
-      onClick: () => toggleParticipantCamera(participant.id),
-    },
-    {
-      id: 'mute',
-      label: participant.muted ? 'Unmute Audio' : 'Mute Audio',
-      icon: participant.muted ? <Mic size={14} /> : <MicOff size={14} />,
-      onClick: () => toggleParticipantMute(participant.id),
-    },
-    {
-      id: 'speaking',
-      label: participant.speaking ? 'Stop Speaking Simulation' : 'Simulate Speaking Now',
-      icon: <Sparkles size={14} />,
-      checked: participant.speaking,
-      onClick: () => toggleParticipantSpeaking(participant.id),
-    },
-    {
-      id: 'hand',
-      label: participant.handRaised ? 'Lower Hand' : 'Raise Hand',
-      icon: <Hand size={14} />,
-      onClick: () => toggleParticipantHand(participant.id),
-    },
-    {
-      id: 'react',
-      label: 'Send Reaction',
-      submenu: ['👏', '👍', '❤️', '😂', '😮', '🎉'].map((em) => ({
-        id: `rx-${em}`,
-        label: `React ${em}`,
-        onClick: () => triggerReaction(participant.id, em),
-      })),
-    },
-    {
-      id: 'pin',
-      label: participant.pinned ? 'Remove Pin' : 'Pin',
-      icon: <Pin size={14} />,
-      checked: participant.pinned,
-      separatorBefore: true,
-      onClick: () => updateParticipant(participant.id, { pinned: !participant.pinned }),
-    },
-    {
-      id: 'spotlight',
-      label: participant.spotlighted ? 'Remove Spotlight' : 'Spotlight for Everyone',
-      checked: participant.spotlighted,
-      onClick: () =>
-        updateParticipant(participant.id, { spotlighted: !participant.spotlighted }),
-    },
-    ...(onSendChatAs
-      ? [
-          {
-            id: 'chat-as',
-            label: `Send Chat Message as ${participant.name}`,
-            icon: <MessageSquare size={14} />,
-            onClick: () => onSendChatAs(participant),
-          },
-        ]
-      : []),
-    {
-      id: 'edit',
-      label: 'Edit Custom Person / Media...',
-      icon: <Edit3 size={14} />,
-      separatorBefore: true,
-      onClick: () => openStudioForParticipant(participant.id),
-    },
-    {
-      id: 'rename',
-      label: 'Rename',
-      onClick: () => {
-        const next = window.prompt('Rename participant:', participant.name);
-        if (next && next.trim()) updateParticipant(participant.id, { name: next.trim() });
+  const buildMenuItems = (): ContextMenuItem[] => {
+    if (participant.isRemote) {
+      return [
+        {
+          id: 'mute',
+          label: participant.muted ? 'Ask to Unmute' : 'Mute Audio',
+          icon: participant.muted ? <Mic size={14} /> : <MicOff size={14} />,
+          onClick: () => toggleParticipantMute(participant.id),
+        },
+        {
+          id: 'pin',
+          label: participant.pinned ? 'Remove Pin' : 'Pin',
+          icon: <Pin size={14} />,
+          checked: participant.pinned,
+          separatorBefore: true,
+          onClick: () => updateParticipant(participant.id, { pinned: !participant.pinned }),
+        },
+        {
+          id: 'spotlight',
+          label: participant.spotlighted ? 'Remove Spotlight' : 'Spotlight for Everyone',
+          checked: participant.spotlighted,
+          onClick: () =>
+            updateParticipant(participant.id, { spotlighted: !participant.spotlighted }),
+        },
+        ...(sessionRole === 'host'
+          ? [
+              {
+                id: 'wr',
+                label: 'Put in Waiting Room',
+                icon: <UserMinus size={14} />,
+                separatorBefore: true,
+                onClick: () => sendToWaitingRoom(participant.id),
+              },
+              {
+                id: 'remove',
+                label: 'Remove from Meeting',
+                icon: <Trash2 size={14} />,
+                danger: true,
+                onClick: () => removeParticipant(participant.id),
+              },
+            ]
+          : []),
+      ];
+    }
+
+    return [
+      {
+        id: 'cam',
+        label: participant.cameraOn ? 'Stop Video' : 'Start Video',
+        icon: participant.cameraOn ? <VideoOff size={14} /> : <Video size={14} />,
+        onClick: () => toggleParticipantCamera(participant.id),
       },
-    },
-    ...(!participant.isMe
-      ? [
-          {
-            id: 'cohost',
-            label: participant.role === 'co-host' ? 'Withdraw Co-Host' : 'Make Co-Host',
-            onClick: () =>
-              updateParticipant(participant.id, {
-                role: participant.role === 'co-host' ? 'participant' : 'co-host',
-              }),
-          },
-          {
-            id: 'wr',
-            label: 'Put in Waiting Room',
-            icon: <UserMinus size={14} />,
-            separatorBefore: true,
-            onClick: () => sendToWaitingRoom(participant.id),
-          },
-          {
-            id: 'remove',
-            label: 'Remove from Meeting',
-            icon: <Trash2 size={14} />,
-            danger: true,
-            onClick: () => removeParticipant(participant.id),
-          },
-        ]
-      : []),
-  ];
+      {
+        id: 'mute',
+        label: participant.muted ? 'Unmute Audio' : 'Mute Audio',
+        icon: participant.muted ? <Mic size={14} /> : <MicOff size={14} />,
+        onClick: () => toggleParticipantMute(participant.id),
+      },
+      {
+        id: 'speaking',
+        label: participant.speaking ? 'Stop Speaking Simulation' : 'Simulate Speaking Now',
+        icon: <Sparkles size={14} />,
+        checked: participant.speaking,
+        onClick: () => toggleParticipantSpeaking(participant.id),
+      },
+      {
+        id: 'hand',
+        label: participant.handRaised ? 'Lower Hand' : 'Raise Hand',
+        icon: <Hand size={14} />,
+        onClick: () => toggleParticipantHand(participant.id),
+      },
+      {
+        id: 'react',
+        label: 'Send Reaction',
+        submenu: ['👏', '👍', '❤️', '😂', '😮', '🎉'].map((em) => ({
+          id: `rx-${em}`,
+          label: `React ${em}`,
+          onClick: () => triggerReaction(participant.id, em),
+        })),
+      },
+      {
+        id: 'pin',
+        label: participant.pinned ? 'Remove Pin' : 'Pin',
+        icon: <Pin size={14} />,
+        checked: participant.pinned,
+        separatorBefore: true,
+        onClick: () => updateParticipant(participant.id, { pinned: !participant.pinned }),
+      },
+      {
+        id: 'spotlight',
+        label: participant.spotlighted ? 'Remove Spotlight' : 'Spotlight for Everyone',
+        checked: participant.spotlighted,
+        onClick: () =>
+          updateParticipant(participant.id, { spotlighted: !participant.spotlighted }),
+      },
+      ...(onSendChatAs
+        ? [
+            {
+              id: 'chat-as',
+              label: `Send Chat Message as ${participant.name}`,
+              icon: <MessageSquare size={14} />,
+              onClick: () => onSendChatAs(participant),
+            },
+          ]
+        : []),
+      {
+        id: 'edit',
+        label: 'Edit Custom Person / Media...',
+        icon: <Edit3 size={14} />,
+        separatorBefore: true,
+        onClick: () => openStudioForParticipant(participant.id),
+      },
+      {
+        id: 'rename',
+        label: 'Rename',
+        onClick: () => {
+          const next = window.prompt('Rename participant:', participant.name);
+          if (next && next.trim()) updateParticipant(participant.id, { name: next.trim() });
+        },
+      },
+      ...(!participant.isMe
+        ? [
+            {
+              id: 'cohost',
+              label: participant.role === 'co-host' ? 'Withdraw Co-Host' : 'Make Co-Host',
+              onClick: () =>
+                updateParticipant(participant.id, {
+                  role: participant.role === 'co-host' ? 'participant' : 'co-host',
+                }),
+            },
+            {
+              id: 'wr',
+              label: 'Put in Waiting Room',
+              icon: <UserMinus size={14} />,
+              separatorBefore: true,
+              onClick: () => sendToWaitingRoom(participant.id),
+            },
+            {
+              id: 'remove',
+              label: 'Remove from Meeting',
+              icon: <Trash2 size={14} />,
+              danger: true,
+              onClick: () => removeParticipant(participant.id),
+            },
+          ]
+        : []),
+    ];
+  };
 
   const hasVideoStream =
     participant.cameraOn &&
     ((participant.videoSource === 'live-webcam' && Boolean(localCamStream)) ||
+      (participant.videoSource === 'remote-stream' && hasLiveRemoteVideo) ||
       (participant.videoSource === 'uploaded-video' && Boolean(participant.videoUrl)) ||
       (participant.videoSource === 'uploaded-image' && Boolean(participant.videoUrl)) ||
       participant.videoSource === 'procedural');
@@ -269,7 +337,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             background: '#111316',
           }}
         >
-          {participant.videoSource === 'live-webcam' && (
+          {(participant.videoSource === 'live-webcam' || participant.videoSource === 'remote-stream') && (
             <video
               ref={videoRef}
               autoPlay
@@ -280,6 +348,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
                 height: '100%',
                 objectFit: 'cover',
                 transform:
+                  participant.videoSource === 'live-webcam' &&
                   (participant.mirrorVideo ?? (participant.isMe && settings.mirrorMyVideo))
                     ? 'scaleX(-1)'
                     : undefined,
@@ -403,6 +472,27 @@ export const VideoTile: React.FC<VideoTileProps> = ({
               {participant.reaction.emoji}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Reconnecting indicator for remote WebRTC peers */}
+      {participant.isRemote && participant.connectionState === 'reconnecting' && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 8,
+            left: 8,
+            padding: '2px 7px',
+            borderRadius: 6,
+            background: 'rgba(245, 158, 11, 0.85)',
+            color: '#111316',
+            fontSize: 10.5,
+            fontWeight: 700,
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        >
+          Reconnecting...
         </div>
       )}
 

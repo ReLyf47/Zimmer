@@ -38,6 +38,9 @@ export const DEFAULT_SETTINGS: ZoomSettings = {
   captionsFontSize: 'medium',
   autoSpeakerSim: false,
   autoCaptionsSim: false,
+  selectedCameraId: '',
+  selectedMicId: '',
+  selectedSpeakerId: '',
 };
 
 export const INITIAL_PARTICIPANTS: Participant[] = [

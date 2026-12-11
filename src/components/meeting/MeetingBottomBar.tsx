@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ChevronUp, Sparkles, UserPlus } from 'lucide-react';
 import { useZoom } from '../../store/ZoomContext';
 import { VirtualBgType } from '../../types/zoom';
+import { ToolbarPopoverMenu } from '../common/ToolbarPopoverMenu';
 import { ZoomIcon } from '../common/ZoomIcon';
 
 const QUICK_EMOJIS = ['👏', '👍', '❤️', '😂', '😮', '🎉'];
@@ -35,15 +36,62 @@ export const MeetingBottomBar: React.FC = () => {
     cleanCaptureMode,
     setCleanCaptureMode,
     showToast,
+    cameras,
+    microphones,
+    speakers,
+    hasCameraLabels,
+    hasMicLabels,
+    canSelectSpeaker,
+    settings,
+    refreshMediaDevices,
+    selectCamera,
+    selectMic,
+    selectSpeaker,
+    testSpeaker,
+    sessionRole,
   } = useZoom();
 
   const [openMenu, setOpenMenu] = useState<
     null | 'audio' | 'video' | 'participants' | 'react' | 'share' | 'security' | 'more' | 'end'
   >(null);
+  const [menuInitialFocus, setMenuInitialFocus] = useState<'first' | 'last' | null>(null);
   const [reactAsId, setReactAsId] = useState<string>('me');
+  const audioCaretRef = useRef<HTMLButtonElement>(null);
+  const videoCaretRef = useRef<HTMLButtonElement>(null);
 
-  const toggleMenu = (m: typeof openMenu) =>
+  const toggleMenu = (m: typeof openMenu, focusMode: 'first' | 'last' | null = null) => {
+    setMenuInitialFocus(focusMode);
     setOpenMenu((prev) => (prev === m ? null : m));
+  };
+
+  const handleCaretKeyDown = (
+    m: 'audio' | 'video',
+    e: React.KeyboardEvent<HTMLButtonElement>
+  ) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      void refreshMediaDevices();
+      setMenuInitialFocus(e.key === 'ArrowUp' ? 'last' : 'first');
+      setOpenMenu(m);
+    }
+  };
+
+  const activeMicId =
+    settings.selectedMicId ||
+    microphones.find((m) => m.deviceId === 'default')?.deviceId ||
+    microphones[0]?.deviceId ||
+    '';
+  const activeSpeakerId =
+    settings.selectedSpeakerId ||
+    speakers.find((s) => s.deviceId === 'default')?.deviceId ||
+    speakers[0]?.deviceId ||
+    '';
+  const isVirtualCamSelected =
+    settings.selectedCameraId === 'virtual-studio' ||
+    (me.cameraOn && me.videoSource !== 'live-webcam');
+  const activeCameraId = isVirtualCamSelected
+    ? 'virtual-studio'
+    : settings.selectedCameraId || cameras[0]?.deviceId || '';
 
   const activeParticipantsCount = participants.filter((p) => !p.inWaitingRoom).length;
   const waitingCount = participants.filter((p) => p.inWaitingRoom).length;
@@ -79,39 +127,144 @@ export const MeetingBottomBar: React.FC = () => {
             <span>{me.muted ? 'Unmute' : 'Audio'}</span>
           </button>
           <button
+            id="audio-caret-btn"
+            ref={audioCaretRef}
             type="button"
             className="zm-bar-caret"
             aria-label="Audio options"
-            onClick={() => toggleMenu('audio')}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'audio'}
+            onKeyDown={(e) => handleCaretKeyDown('audio', e)}
+            onClick={() => {
+              if (openMenu !== 'audio') void refreshMediaDevices();
+              toggleMenu('audio');
+            }}
           >
             <ChevronUp size={12} />
           </button>
-          {openMenu === 'audio' && (
-            <div
-              className="zm-dark-popover"
-              style={{ position: 'absolute', bottom: 62, left: 0, width: 235, padding: 8, zIndex: 70, fontSize: 13 }}
-            >
-              <div style={{ padding: '4px 8px', fontSize: 11, color: '#98A0A9' }}>Select a Microphone</div>
-              <button
-                type="button"
-                onClick={() => setOpenMenu(null)}
-                style={{ width: '100%', border: 'none', background: 'rgba(255,255,255,0.1)', color: '#fff', padding: '7px 8px', borderRadius: 6, textAlign: 'left', fontSize: 12.5 }}
-              >
-                ✓ Default System Microphone
-              </button>
-              <hr style={{ border: 'none', borderTop: '1px solid #3B3F44', margin: '6px 0' }} />
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null);
-                  openSettingsTab('audio');
-                }}
-                style={{ width: '100%', border: 'none', background: 'transparent', color: '#DFE3E8', padding: '7px 8px', borderRadius: 6, textAlign: 'left', fontSize: 12.5 }}
-              >
-                Audio Settings...
-              </button>
+          <ToolbarPopoverMenu
+            open={openMenu === 'audio'}
+            onClose={() => setOpenMenu((prev) => (prev === 'audio' ? null : prev))}
+            triggerRef={audioCaretRef}
+            labelledBy="audio-caret-btn"
+            initialFocus={menuInitialFocus}
+            width={296}
+          >
+            <div role="group" aria-label="Select a Microphone">
+              <div className="zm-toolbar-menu-label">Select a Microphone</div>
+              {microphones.length > 0 ? (
+                microphones.map((m, idx) => {
+                  const checked = activeMicId ? m.deviceId === activeMicId : idx === 0;
+                  return (
+                    <button
+                      key={m.deviceId || `mic-${idx}`}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={checked}
+                      className="zm-toolbar-menu-item"
+                      onClick={() => {
+                        void selectMic(m.deviceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span className="zm-menu-text">{m.label}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked="true"
+                  className="zm-toolbar-menu-item"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <span className="zm-menu-text">Default System Microphone</span>
+                </button>
+              )}
+              {!hasMicLabels && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="zm-toolbar-menu-item zm-menu-accent"
+                  onClick={() => void refreshMediaDevices('audio')}
+                >
+                  <span className="zm-menu-text">Allow microphone access...</span>
+                </button>
+              )}
             </div>
-          )}
+
+            <hr aria-hidden="true" />
+
+            <div role="group" aria-label="Select a Speaker">
+              <div className="zm-toolbar-menu-label">Select a Speaker</div>
+              {canSelectSpeaker && speakers.length > 0 ? (
+                speakers.map((s, idx) => {
+                  const checked = activeSpeakerId ? s.deviceId === activeSpeakerId : idx === 0;
+                  return (
+                    <button
+                      key={s.deviceId || `spk-${idx}`}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={checked}
+                      className="zm-toolbar-menu-item"
+                      onClick={() => {
+                        selectSpeaker(s.deviceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span className="zm-menu-text">{s.label}</span>
+                    </button>
+                  );
+                })
+              ) : (
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked="true"
+                  className="zm-toolbar-menu-item"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <span className="zm-menu-text">Same as System</span>
+                </button>
+              )}
+            </div>
+
+            <hr aria-hidden="true" />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item"
+              onClick={() => {
+                void testSpeaker();
+              }}
+            >
+              <span className="zm-menu-text">Test Speaker</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item"
+              onClick={() => {
+                void refreshMediaDevices();
+                showToast('Refreshed audio devices');
+              }}
+            >
+              <span className="zm-menu-text">Refresh Devices</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item"
+              onClick={() => {
+                setOpenMenu(null);
+                openSettingsTab('audio');
+              }}
+            >
+              <span className="zm-menu-text">Audio Settings...</span>
+            </button>
+          </ToolbarPopoverMenu>
         </div>
 
         {/* Video */}
@@ -122,73 +275,142 @@ export const MeetingBottomBar: React.FC = () => {
             aria-pressed={me.cameraOn}
             onClick={() => {
               setOpenMenu(null);
-              toggleMyVideo();
+              void toggleMyVideo();
             }}
           >
             <ZoomIcon src={videoIcon} size={22} />
             <span>{me.cameraOn ? 'Stop Video' : 'Video'}</span>
           </button>
           <button
+            id="video-caret-btn"
+            ref={videoCaretRef}
             type="button"
             className="zm-bar-caret"
             aria-label="Video options"
-            onClick={() => toggleMenu('video')}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'video'}
+            onKeyDown={(e) => handleCaretKeyDown('video', e)}
+            onClick={() => {
+              if (openMenu !== 'video') void refreshMediaDevices();
+              toggleMenu('video');
+            }}
           >
             <ChevronUp size={12} />
           </button>
-          {openMenu === 'video' && (
-            <div
-              className="zm-dark-popover"
-              style={{ position: 'absolute', bottom: 62, left: 0, width: 245, padding: 8, zIndex: 70, fontSize: 13 }}
-            >
-              <div style={{ padding: '4px 8px', fontSize: 11, color: '#98A0A9' }}>Virtual Background</div>
+          <ToolbarPopoverMenu
+            open={openMenu === 'video'}
+            onClose={() => setOpenMenu((prev) => (prev === 'video' ? null : prev))}
+            triggerRef={videoCaretRef}
+            labelledBy="video-caret-btn"
+            initialFocus={menuInitialFocus}
+            width={296}
+          >
+            <div role="group" aria-label="Select a Camera">
+              <div className="zm-toolbar-menu-label">Select a Camera</div>
+              {cameras.map((c, idx) => {
+                const checked = !isVirtualCamSelected && (activeCameraId ? c.deviceId === activeCameraId : idx === 0);
+                return (
+                  <button
+                    key={c.deviceId || `cam-${idx}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={checked}
+                    className="zm-toolbar-menu-item"
+                    onClick={() => {
+                      void selectCamera(c.deviceId);
+                      setOpenMenu(null);
+                    }}
+                  >
+                    <span className="zm-menu-text">{c.label}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={isVirtualCamSelected}
+                className="zm-toolbar-menu-item"
+                onClick={() => {
+                  void selectCamera('virtual-studio');
+                  setOpenMenu(null);
+                }}
+              >
+                <span className="zm-menu-text">Virtual Studio Camera (Animated / Custom)</span>
+              </button>
+              {!hasCameraLabels && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="zm-toolbar-menu-item zm-menu-accent"
+                  onClick={() => void refreshMediaDevices('video')}
+                >
+                  <span className="zm-menu-text">Allow camera access...</span>
+                </button>
+              )}
+            </div>
+
+            <hr aria-hidden="true" />
+
+            <div role="group" aria-label="Virtual Background">
+              <div className="zm-toolbar-menu-label">Virtual Background</div>
               {(['none', 'blur', 'office', 'bridge', 'aurora'] as VirtualBgType[]).map((bg) => (
                 <button
                   key={bg}
                   type="button"
+                  role="menuitemradio"
+                  aria-checked={(me.virtualBg || 'none') === bg}
+                  className="zm-toolbar-menu-item"
+                  style={{ textTransform: 'capitalize' }}
                   onClick={() => {
-                    updateParticipant(me.id, { virtualBg: bg, cameraOn: true, videoSource: me.videoSource === 'none' ? 'procedural' : me.videoSource });
+                    updateParticipant(me.id, {
+                      virtualBg: bg,
+                      cameraOn: true,
+                      videoSource: me.videoSource === 'none' ? 'procedural' : me.videoSource,
+                    });
                     setOpenMenu(null);
                   }}
-                  style={{
-                    width: '100%',
-                    border: 'none',
-                    background: me.virtualBg === bg ? 'rgba(14,114,237,0.28)' : 'transparent',
-                    color: '#fff',
-                    padding: '6px 8px',
-                    borderRadius: 6,
-                    textAlign: 'left',
-                    fontSize: 12.5,
-                    textTransform: 'capitalize',
-                  }}
                 >
-                  {me.virtualBg === bg ? '✓ ' : '   '}
-                  {bg === 'none' ? 'None' : bg}
+                  <span className="zm-menu-text">{bg === 'none' ? 'None' : bg}</span>
                 </button>
               ))}
-              <hr style={{ border: 'none', borderTop: '1px solid #3B3F44', margin: '6px 0' }} />
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null);
-                  openStudioForParticipant(me.id);
-                }}
-                style={{ width: '100%', border: 'none', background: 'transparent', color: '#4793F1', padding: '7px 8px', borderRadius: 6, textAlign: 'left', fontSize: 12.5, fontWeight: 600 }}
-              >
-                Upload Custom Camera Video / Photo...
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null);
-                  openSettingsTab('video');
-                }}
-                style={{ width: '100%', border: 'none', background: 'transparent', color: '#DFE3E8', padding: '7px 8px', borderRadius: 6, textAlign: 'left', fontSize: 12.5 }}
-              >
-                Video Settings...
-              </button>
             </div>
-          )}
+
+            <hr aria-hidden="true" />
+
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item zm-menu-accent"
+              onClick={() => {
+                setOpenMenu(null);
+                openStudioForParticipant(me.id);
+              }}
+            >
+              <span className="zm-menu-text">Upload Custom Camera Video / Photo...</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item"
+              onClick={() => {
+                void refreshMediaDevices();
+                showToast('Refreshed camera list');
+              }}
+            >
+              <span className="zm-menu-text">Refresh Cameras</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="zm-toolbar-menu-item"
+              onClick={() => {
+                setOpenMenu(null);
+                openSettingsTab('video');
+              }}
+            >
+              <span className="zm-menu-text">Video Settings...</span>
+            </button>
+          </ToolbarPopoverMenu>
         </div>
       </div>
 
@@ -358,7 +580,9 @@ export const MeetingBottomBar: React.FC = () => {
                     fontSize: 11.5,
                   }}
                 >
-                  {participants.filter((p) => !p.inWaitingRoom).map((p) => (
+                  {participants
+                    .filter((p) => !p.inWaitingRoom && !p.isRemote)
+                    .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -619,18 +843,24 @@ export const MeetingBottomBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Right Group: End Meeting */}
+      {/* Right Group: End / Leave Meeting */}
       <div style={{ position: 'relative' }}>
         <button
           type="button"
           className="zm-btn-danger"
           style={{ height: 34, padding: '0 16px', borderRadius: 8, fontSize: 13 }}
-          onClick={() => toggleMenu('end')}
+          onClick={() => {
+            if (sessionRole === 'guest') {
+              leaveMeeting(false);
+            } else {
+              toggleMenu('end');
+            }
+          }}
         >
-          End
+          {sessionRole === 'guest' ? 'Leave' : 'End'}
         </button>
 
-        {openMenu === 'end' && (
+        {openMenu === 'end' && sessionRole === 'host' && (
           <div
             className="zm-dark-popover"
             style={{

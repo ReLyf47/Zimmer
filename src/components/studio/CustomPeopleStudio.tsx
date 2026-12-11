@@ -261,8 +261,8 @@ export const CustomPeopleStudio: React.FC = () => {
     }
   };
 
-  const filteredRoster = participants.filter((p) =>
-    p.name.toLowerCase().includes(rosterSearch.toLowerCase())
+  const filteredRoster = participants.filter(
+    (p) => !p.isRemote && p.name.toLowerCase().includes(rosterSearch.toLowerCase())
   );
 
   return (

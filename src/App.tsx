@@ -2,8 +2,10 @@ import React from 'react';
 import { WindowTabBar } from './components/chrome/WindowTabBar';
 import { WorkplaceHub } from './components/hub/WorkplaceHub';
 import { MeetingView } from './components/meeting/MeetingView';
+import { RemoteAudioPlayer } from './components/meeting/RemoteAudioPlayer';
 import { BreakoutRoomsModal } from './components/meeting/modals/BreakoutRoomsModal';
 import { JoinMeetingModal } from './components/meeting/modals/JoinMeetingModal';
+import { LiveJoinLobbyModal } from './components/meeting/modals/LiveJoinLobbyModal';
 import { NewMeetingSetupModal } from './components/meeting/modals/NewMeetingSetupModal';
 import { PollsModal } from './components/meeting/modals/PollsModal';
 import { ScheduleMeetingModal } from './components/meeting/modals/ScheduleMeetingModal';
@@ -35,6 +37,7 @@ const ZoomWorkspaceShell: React.FC = () => {
       </main>
 
       {/* Modals & Custom People Studio */}
+      <LiveJoinLobbyModal />
       <NewMeetingSetupModal />
       <JoinMeetingModal />
       <ScheduleMeetingModal />
@@ -43,6 +46,7 @@ const ZoomWorkspaceShell: React.FC = () => {
       <PollsModal />
       <SettingsModal />
       <CustomPeopleStudio />
+      <RemoteAudioPlayer />
 
       {/* Live Status Toast */}
       {toastMessage && (

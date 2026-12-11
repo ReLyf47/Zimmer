@@ -182,7 +182,19 @@ export const ParticipantsPanel: React.FC = () => {
                 {p.name}
               </div>
               <div style={{ fontSize: 11, color: 'var(--zm-text-neutral)' }}>
-                {p.isMe ? 'Host, Me' : p.role === 'co-host' ? 'Co-host' : p.cameraOn ? 'On-Cam' : 'Off-Cam'}
+                {p.isMe
+                  ? p.role === 'host'
+                    ? 'Host, Me'
+                    : 'Me'
+                  : p.isRemote
+                    ? p.cameraOn
+                      ? 'Live · On-Cam'
+                      : 'Live · Off-Cam'
+                    : p.role === 'co-host'
+                      ? 'Co-host'
+                      : p.cameraOn
+                        ? 'On-Cam'
+                        : 'Off-Cam'}
               </div>
             </div>
 
@@ -199,30 +211,34 @@ export const ParticipantsPanel: React.FC = () => {
 
             <button
               type="button"
-              title={p.muted ? 'Unmute' : 'Mute'}
+              title={p.muted ? (p.isRemote ? 'Ask to Unmute' : 'Unmute') : 'Mute'}
               onClick={() => toggleParticipantMute(p.id)}
               style={{ border: 'none', background: 'transparent', padding: 3, color: p.muted ? '#E8173D' : '#268543' }}
             >
               {p.muted ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
 
-            <button
-              type="button"
-              title={p.cameraOn ? 'Stop Video' : 'Start Video'}
-              onClick={() => toggleParticipantCamera(p.id)}
-              style={{ border: 'none', background: 'transparent', padding: 3, color: p.cameraOn ? '#268543' : '#E8173D' }}
-            >
-              {p.cameraOn ? <Video size={15} /> : <VideoOff size={15} />}
-            </button>
+            {!p.isRemote && (
+              <>
+                <button
+                  type="button"
+                  title={p.cameraOn ? 'Stop Video' : 'Start Video'}
+                  onClick={() => toggleParticipantCamera(p.id)}
+                  style={{ border: 'none', background: 'transparent', padding: 3, color: p.cameraOn ? '#268543' : '#E8173D' }}
+                >
+                  {p.cameraOn ? <Video size={15} /> : <VideoOff size={15} />}
+                </button>
 
-            <button
-              type="button"
-              title="Edit custom person"
-              onClick={() => openStudioForParticipant(p.id)}
-              style={{ border: 'none', background: 'transparent', padding: 3, color: 'var(--zm-text-neutral)' }}
-            >
-              <MoreHorizontal size={15} />
-            </button>
+                <button
+                  type="button"
+                  title="Edit custom person"
+                  onClick={() => openStudioForParticipant(p.id)}
+                  style={{ border: 'none', background: 'transparent', padding: 3, color: 'var(--zm-text-neutral)' }}
+                >
+                  <MoreHorizontal size={15} />
+                </button>
+              </>
+            )}
           </div>
         ))}
       </div>

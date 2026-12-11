@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { RefreshCw, Search, Volume2, X } from 'lucide-react';
 import { useZoom } from '../../../store/ZoomContext';
-import { AppearanceTheme, ColorMode, VirtualBgType } from '../../../types/zoom';
+import { AppearanceTheme, ColorMode, VirtualBgType, ZoomSettings } from '../../../types/zoom';
+import { acquireMicStream, applyAudioSink } from '../../../utils/mediaDevices';
 import { ZoomAvatar } from '../../common/ZoomAvatar';
 import { ZoomDialog } from '../../common/ZoomDialog';
 import { ZoomIcon } from '../../common/ZoomIcon';
@@ -34,18 +35,104 @@ export const SettingsModal: React.FC = () => {
     updateParticipant,
     toggleMyVideo,
     realMicLevel,
+    mediaError,
+    localAudioStream,
+    cameras,
+    microphones,
+    speakers,
+    hasCameraLabels,
+    hasMicLabels,
+    canSelectSpeaker,
+    isTestingMic,
+    setIsTestingMic,
+    refreshMediaDevices,
+    selectCamera,
+    selectMic,
+    selectSpeaker,
+    testSpeaker,
     participants,
     openStudioForParticipant,
   } = useZoom();
 
   const [tab, setTab] = useState(settingsInitialTab || 'general');
   const [search, setSearch] = useState('');
+  const [speakerTestPulse, setSpeakerTestPulse] = useState(false);
+  const [echoRecording, setEchoRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const localAudioStreamRef = useRef<MediaStream | null>(localAudioStream);
+  localAudioStreamRef.current = localAudioStream;
 
   useEffect(() => {
     if (activeModal === 'settings') {
       setTab(settingsInitialTab || 'general');
+    } else {
+      setIsTestingMic(false);
+      setEchoRecording(false);
     }
-  }, [activeModal, settingsInitialTab]);
+  }, [activeModal, settingsInitialTab, setIsTestingMic]);
+
+  useEffect(() => {
+    if (activeModal === 'settings' && (tab === 'video' || tab === 'audio')) {
+      void refreshMediaDevices();
+    }
+    if (tab !== 'audio') {
+      setIsTestingMic(false);
+    }
+  }, [activeModal, tab, refreshMediaDevices, setIsTestingMic]);
+
+  const handleTestSpeaker = async () => {
+    setSpeakerTestPulse(true);
+    await testSpeaker();
+    window.setTimeout(() => setSpeakerTestPulse(false), 1000);
+  };
+
+  const handleMicLoopbackTest = async () => {
+    if (echoRecording) {
+      recorderRef.current?.stop();
+      setEchoRecording(false);
+      return;
+    }
+    setIsTestingMic(true);
+    if (typeof MediaRecorder === 'undefined') return;
+    let tempStream: MediaStream | null = null;
+    try {
+      let stream = localAudioStreamRef.current;
+      if (!stream || stream.getAudioTracks().length === 0) {
+        tempStream = await acquireMicStream(settings.selectedMicId, {
+          originalSound: settings.originalSoundForMusicians,
+          suppressNoise: settings.suppressBackgroundNoise,
+        });
+        stream = tempStream;
+      }
+      if (!stream || stream.getAudioTracks().length === 0) return;
+
+      const chunks: Blob[] = [];
+      const mr = new MediaRecorder(new MediaStream(stream.getAudioTracks()));
+      recorderRef.current = mr;
+      setEchoRecording(true);
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        setEchoRecording(false);
+        tempStream?.getTracks().forEach((t) => t.stop());
+        if (chunks.length === 0) return;
+        const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        void applyAudioSink(audio, settings.selectedSpeakerId);
+        audio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
+        audio.play().catch(() => URL.revokeObjectURL(url));
+      };
+      mr.start();
+      window.setTimeout(() => {
+        if (mr.state === 'recording') mr.stop();
+      }, 2800);
+    } catch {
+      tempStream?.getTracks().forEach((t) => t.stop());
+      setEchoRecording(false);
+    }
+  };
 
   const visibleTabs = SETTING_TABS.filter((t) =>
     t.label.toLowerCase().includes(search.trim().toLowerCase())
@@ -286,8 +373,64 @@ export const SettingsModal: React.FC = () => {
                   <VideoTile participant={me} />
                 </div>
 
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="zm-btn-primary" onClick={toggleMyVideo}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <label htmlFor="settings-camera-select" style={{ fontWeight: 600 }}>
+                      Camera
+                    </label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {!hasCameraLabels && (
+                        <button
+                          type="button"
+                          className="zm-btn-secondary"
+                          style={{ height: 26, padding: '0 9px', fontSize: 11.5 }}
+                          onClick={() => void refreshMediaDevices('video')}
+                        >
+                          Allow Camera Access
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="zm-btn-secondary"
+                        style={{ height: 26, padding: '0 8px', fontSize: 11.5 }}
+                        onClick={() => void refreshMediaDevices()}
+                        title="Refresh camera list"
+                      >
+                        <RefreshCw size={12} />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    id="settings-camera-select"
+                    className="zm-input"
+                    value={
+                      settings.selectedCameraId ||
+                      (me.cameraOn && me.videoSource !== 'live-webcam'
+                        ? 'virtual-studio'
+                        : cameras[0]?.deviceId || '')
+                    }
+                    onChange={(e) => void selectCamera(e.target.value)}
+                  >
+                    {cameras.length === 0 && (
+                      <option value="">Default System Camera</option>
+                    )}
+                    {cameras.map((c, idx) => (
+                      <option key={c.deviceId || `cam-${idx}`} value={c.deviceId}>
+                        {c.label}
+                      </option>
+                    ))}
+                    <option value="virtual-studio">Virtual Studio Camera (Animated / Custom Media)</option>
+                  </select>
+                  {mediaError && (
+                    <div style={{ marginTop: 6, fontSize: 11.5, color: '#F59E0B' }}>
+                      {mediaError}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="zm-btn-primary" onClick={() => void toggleMyVideo()}>
                     {me.cameraOn ? 'Turn Off Camera' : 'Test / Start Camera'}
                   </button>
                   <button type="button" className="zm-btn-secondary" onClick={() => openStudioForParticipant(me.id)}>
@@ -359,8 +502,119 @@ export const SettingsModal: React.FC = () => {
 
             {tab === 'audio' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div>
-                  <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Microphone Input Level</h3>
+                {/* Speaker Chooser & Test */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label htmlFor="settings-speaker-select" style={{ fontWeight: 600, fontSize: 14 }}>
+                      Speaker
+                    </label>
+                    <button
+                      type="button"
+                      className="zm-btn-secondary"
+                      style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+                      onClick={() => void handleTestSpeaker()}
+                    >
+                      <Volume2 size={13} />
+                      <span>Test Speaker</span>
+                    </button>
+                  </div>
+                  <select
+                    id="settings-speaker-select"
+                    className="zm-input"
+                    disabled={!canSelectSpeaker || speakers.length === 0}
+                    value={settings.selectedSpeakerId || speakers[0]?.deviceId || ''}
+                    onChange={(e) => selectSpeaker(e.target.value)}
+                  >
+                    {(!canSelectSpeaker || speakers.length === 0) && (
+                      <option value="">Same as System (managed by browser)</option>
+                    )}
+                    {speakers.map((s, idx) => (
+                      <option key={s.deviceId || `spk-${idx}`} value={s.deviceId}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div
+                    style={{
+                      height: 8,
+                      borderRadius: 999,
+                      background: 'var(--zm-fill-subtle-neutral)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: speakerTestPulse ? '76%' : '0%',
+                        background: '#0E72ED',
+                        transition: 'width 160ms ease',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <hr style={{ border: 'none', borderTop: '1px solid var(--zm-border-subtle-neutral)' }} />
+
+                {/* Microphone Chooser & Test */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <label htmlFor="settings-mic-select" style={{ fontWeight: 600, fontSize: 14 }}>
+                      Microphone
+                    </label>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {!hasMicLabels && (
+                        <button
+                          type="button"
+                          className="zm-btn-secondary"
+                          style={{ height: 28, padding: '0 9px', fontSize: 12 }}
+                          onClick={() => void refreshMediaDevices('audio')}
+                        >
+                          Allow Mic Access
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="zm-btn-secondary"
+                        style={{ height: 28, padding: '0 8px', fontSize: 12 }}
+                        onClick={() => void refreshMediaDevices()}
+                        title="Refresh audio devices"
+                      >
+                        <RefreshCw size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className={isTestingMic ? 'zm-btn-primary' : 'zm-btn-secondary'}
+                        style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => setIsTestingMic((v) => !v)}
+                      >
+                        {isTestingMic ? 'Stop Monitor' : 'Monitor Mic'}
+                      </button>
+                      <button
+                        type="button"
+                        className={echoRecording ? 'zm-btn-danger' : 'zm-btn-secondary'}
+                        style={{ height: 28, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => void handleMicLoopbackTest()}
+                      >
+                        {echoRecording ? 'Recording (3s)...' : 'Test Mic (Record 3s)'}
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    id="settings-mic-select"
+                    className="zm-input"
+                    value={settings.selectedMicId || microphones[0]?.deviceId || ''}
+                    onChange={(e) => void selectMic(e.target.value)}
+                  >
+                    {microphones.length === 0 && (
+                      <option value="">Default System Microphone</option>
+                    )}
+                    {microphones.map((m, idx) => (
+                      <option key={m.deviceId || `mic-${idx}`} value={m.deviceId}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div style={{ fontSize: 11.5, color: 'var(--zm-text-neutral)' }}>Input Level</div>
                   <div
                     style={{
                       height: 10,
@@ -379,6 +633,26 @@ export const SettingsModal: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <span>Suppress background noise</span>
+                  <select
+                    className="zm-input"
+                    style={{ width: 150, height: 30 }}
+                    value={settings.suppressBackgroundNoise}
+                    onChange={(e) =>
+                      updateSettings({
+                        suppressBackgroundNoise: e.target.value as ZoomSettings['suppressBackgroundNoise'],
+                      })
+                    }
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
+
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <input
                     type="checkbox"

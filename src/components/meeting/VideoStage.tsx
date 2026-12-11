@@ -49,6 +49,7 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
 }) => {
   const {
     participants,
+    me,
     viewLayout,
     immersiveScene,
     galleryPage,
@@ -56,6 +57,7 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
     settings,
     shareState,
     localScreenStream,
+    remoteScreenStream,
     toggleSharePause,
     toggleAnnotate,
     stopShare,
@@ -63,6 +65,9 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
     breakoutOpen,
     currentBreakoutRoomId,
   } = useZoom();
+
+  const activeScreenStream = localScreenStream || remoteScreenStream;
+  const isMyShare = !shareState.sharerId || shareState.sharerId === me?.id;
 
   const stageRef = useRef<HTMLDivElement>(null);
   const screenVideoRef = useRef<HTMLVideoElement>(null);
@@ -88,10 +93,11 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
 
   useEffect(() => {
     const vid = screenVideoRef.current;
-    if (vid && localScreenStream) {
-      vid.srcObject = localScreenStream;
+    if (vid && activeScreenStream) {
+      vid.srcObject = activeScreenStream;
+      vid.play().catch(() => {});
     }
-  }, [localScreenStream, shareState.active]);
+  }, [activeScreenStream, shareState.active]);
 
   // Filter visible participants (Waiting room, Breakout room, Hide self, Hide non-video)
   const visibleParticipants = useMemo(() => {
@@ -186,51 +192,55 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
               ? 'Screen sharing is paused'
               : `${shareState.sharerName} is sharing: ${shareState.title}`}
           </span>
-          <button
-            type="button"
-            onClick={toggleSharePause}
-            style={{ border: 'none', background: 'rgba(255,255,255,0.1)', color: '#fff', borderRadius: 5, padding: '3px 8px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-          >
-            {shareState.paused ? <Play size={12} /> : <Pause size={12} />}
-            <span>{shareState.paused ? 'Resume' : 'Pause'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={toggleAnnotate}
-            style={{
-              border: 'none',
-              background: shareState.annotating ? '#0E72ED' : 'rgba(255,255,255,0.1)',
-              color: '#fff',
-              borderRadius: 5,
-              padding: '3px 8px',
-              fontSize: 11.5,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <PenTool size={12} />
-            <span>Annotate</span>
-          </button>
-          <button
-            type="button"
-            onClick={stopShare}
-            style={{
-              border: 'none',
-              background: '#E8173D',
-              color: '#fff',
-              borderRadius: 5,
-              padding: '3px 10px',
-              fontSize: 11.5,
-              fontWeight: 600,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <Square size={11} />
-            <span>Stop Share</span>
-          </button>
+          {isMyShare && (
+            <>
+              <button
+                type="button"
+                onClick={toggleSharePause}
+                style={{ border: 'none', background: 'rgba(255,255,255,0.1)', color: '#fff', borderRadius: 5, padding: '3px 8px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                {shareState.paused ? <Play size={12} /> : <Pause size={12} />}
+                <span>{shareState.paused ? 'Resume' : 'Pause'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleAnnotate}
+                style={{
+                  border: 'none',
+                  background: shareState.annotating ? '#0E72ED' : 'rgba(255,255,255,0.1)',
+                  color: '#fff',
+                  borderRadius: 5,
+                  padding: '3px 8px',
+                  fontSize: 11.5,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <PenTool size={12} />
+                <span>Annotate</span>
+              </button>
+              <button
+                type="button"
+                onClick={stopShare}
+                style={{
+                  border: 'none',
+                  background: '#E8173D',
+                  color: '#fff',
+                  borderRadius: 5,
+                  padding: '3px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <Square size={11} />
+                <span>Stop Share</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div style={{ flex: 1, display: 'flex', gap: 10, minHeight: 0 }}>
@@ -248,7 +258,7 @@ export const VideoStage: React.FC<{ onQuickChatAs?: (p: Participant) => void }> 
               justifyContent: 'center',
             }}
           >
-            {shareState.mode === 'screen' && localScreenStream && (
+            {shareState.mode === 'screen' && activeScreenStream && (
               <video
                 ref={screenVideoRef}
                 autoPlay

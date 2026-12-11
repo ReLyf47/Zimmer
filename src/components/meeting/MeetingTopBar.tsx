@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Maximize2, Minimize2, Pause, Play, Sparkles, Square } from 'lucide-react';
+import { Check, Copy, Link2, Maximize2, Minimize2, Pause, Play, Sparkles, Square } from 'lucide-react';
 import { useZoom } from '../../store/ZoomContext';
 import { ImmersiveScene, ViewLayout } from '../../types/zoom';
 import { ZoomIcon } from '../common/ZoomIcon';
@@ -24,8 +24,24 @@ export const MeetingTopBar: React.FC = () => {
     currentBreakoutRoomId,
     setCurrentBreakoutRoomId,
     breakoutRooms,
+    cleanCaptureMode,
+    liveConfig,
+    liveConnectionStatus,
+    participants,
+    sessionRole,
+    admitParticipant,
+    admitAllWaiting,
     showToast,
   } = useZoom();
+
+  const remoteAdmittedCount = participants.filter((p) => p.isRemote && !p.inWaitingRoom).length;
+  const waitingPeers = participants.filter((p) => p.isRemote && p.inWaitingRoom);
+  const tunnelDotColor =
+    liveConfig?.tunnelStatus === 'ready'
+      ? '#23D959'
+      : liveConfig?.tunnelStatus === 'starting'
+        ? '#F59E0B'
+        : '#98A0A9';
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
@@ -105,6 +121,68 @@ export const MeetingTopBar: React.FC = () => {
             </span>
           )}
         </button>
+
+        {!cleanCaptureMode && (
+          <button
+            type="button"
+            style={pillBtnStyle}
+            title={`Copy joinable link: ${meetingInfo.inviteLink}`}
+            onClick={() => {
+              navigator.clipboard?.writeText(meetingInfo.inviteLink).catch(() => {});
+              setCopied(true);
+              showToast('Copied joinable link');
+              setTimeout(() => setCopied(false), 1800);
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: tunnelDotColor,
+                flexShrink: 0,
+              }}
+            />
+            <Link2 size={13} />
+            <span>
+              {copied
+                ? 'Copied Link'
+                : remoteAdmittedCount > 0
+                  ? `Share Link · ${remoteAdmittedCount} live`
+                  : 'Copy Join Link'}
+            </span>
+          </button>
+        )}
+
+        {sessionRole === 'host' && !cleanCaptureMode && waitingPeers.length > 0 && (
+          <div style={{ ...pillBtnStyle, background: 'rgba(179, 98, 0, 0.9)' }}>
+            <span>
+              {waitingPeers.length === 1
+                ? `${waitingPeers[0].name} is waiting`
+                : `${waitingPeers.length} waiting`}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                waitingPeers.length === 1
+                  ? admitParticipant(waitingPeers[0].id)
+                  : admitAllWaiting()
+              }
+              style={{
+                border: 'none',
+                borderRadius: 4,
+                padding: '2px 7px',
+                background: '#FFFFFF',
+                color: '#111316',
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            >
+              {waitingPeers.length === 1 ? 'Admit' : 'Admit All'}
+            </button>
+          </div>
+        )}
 
         {recordingState !== 'idle' && (
           <div style={{ ...pillBtnStyle, background: 'rgba(0,0,0,0.72)' }}>
@@ -226,7 +304,9 @@ export const MeetingTopBar: React.FC = () => {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 10, borderTop: '1px solid #3B3F44' }}>
               <span style={{ fontSize: 11.5, color: '#98A0A9' }}>
-                Connected to Zoom Global Network
+                {liveConnectionStatus === 'connected'
+                  ? 'Live Peer-to-Peer (WebRTC)'
+                  : 'Connected to Zimmer Live'}
               </span>
               <button
                 type="button"
